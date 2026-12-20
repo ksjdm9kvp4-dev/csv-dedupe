@@ -21,21 +21,29 @@ function dedupe(data: string): string {
   const lines = data.split("\n");
   // The piece after a final "\n" is a terminator, not a line.
   if (lines[lines.length - 1] === "") lines.pop();
-  // Ignore a single trailing empty line.
-  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  // Ignore a single trailing empty line. Under CRLF that line is
+  // "\r" rather than "", so check for both; otherwise a CRLF file
+  // ending in a blank line would keep a spurious empty data row.
+  if (lines.length > 1) {
+    const last = lines[lines.length - 1];
+    if (last === "" || last === "\r") lines.pop();
+  }
   if (lines.length === 0) return "";
 
-  const stripCR = (s: string): string =>
-    s.charCodeAt(s.length - 1) === 13 ? s.slice(0, -1) : s;
-
-  const out: string[] = [stripCR(lines[0])];
+  const head = lines[0];
+  const out: string[] = [
+    head.charCodeAt(head.length - 1) === 13 ? head.slice(0, -1) : head,
+  ];
   const seen = new Set<string>();
   for (let i = 1; i < lines.length; i++) {
-    const line = stripCR(lines[i]);
-    if (!seen.has(line)) {
-      seen.add(line);
-      out.push(line);
-    }
+    const raw = lines[i];
+    const line =
+      raw.charCodeAt(raw.length - 1) === 13 ? raw.slice(0, -1) : raw;
+    // Set.add is idempotent, so a size change marks a first
+    // occurrence: one hash lookup per row instead of has + add.
+    const before = seen.size;
+    seen.add(line);
+    if (seen.size !== before) out.push(line);
   }
   return out.join("\n") + "\n";
 }
